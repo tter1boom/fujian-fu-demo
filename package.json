@@ -1,7 +1,7 @@
 {
-  "name": "fujian-fu-demo",
+  "name": "fujian-fu",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"vite --host 0.0.0.0\" \"node server/index.js\"",
@@ -18,12 +18,10 @@
     "express": "^5.1.0",
     "gsap": "^3.14.2",
     "html2canvas": "^1.4.1",
-    "lottie-web": "^5.12.2",
     "lucide-react": "^0.468.0",
-    "qr-scanner": "^1.4.2",
-    "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "lottie-web": "^5.12.2"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -31,10 +29,10 @@
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.2",
     "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "vite": "^6.0.7",
+    "@vitejs/plugin-react": "^4.3.4"
   },
-  "description": "福见榕城 · 手机端 AI 识福与福州文化互动 H5"
+  "description": "福见榕城 · 手机端 Qwen-VL-OCR AI 识福与福州文化互动 H5"
 }

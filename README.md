@@ -1,37 +1,63 @@
-# 福见榕城 · 手机端 H5 Demo V1.1
+# 福见榕城 · 手机端 AI 识福 H5 V1.2
 
-智能工程学院冬至主题数字文化互动项目。V1.1 已调整为手机端分页面应用，底部固定五栏导航：**首页、识福、福文化、我的五福、我的**。不再使用一整页向下滚动的长版布局。
+智能工程学院冬至主题数字文化互动项目。当前版本已移除所有模拟识别与演示模式，正式识别统一调用阿里云百炼 Qwen-VL-OCR。只有服务端真实 OCR 结果包含汉字「福」时，系统才会随机发放一枚尚未收集的福印。
 
-## 本次更新
+## V1.2 更新
 
-- 手机优先布局，适配窄屏、刘海屏与底部安全区。
-- 固定底部导航，五个功能独立切换。
-- 首页精简为品牌主视觉、识福入口和五福快捷入口。
-- 识福页独立展示摄像头、主题选择、图片上传和演示识别。
-- 识别结果独立成页，保留 GSAP、tsParticles、Lottie 动效。
-- 福文化拆分为五福列表和单独详情页。
-- 我的五福独立展示收集进度，支持导出纪念卡。
-- 我的页面放置活动玩法、实体福卡预览和识别服务状态。
-- 支持静态托管的本地模拟识别；真实豆包识别通过服务端 API 代理，API Key 不放在前端。
-- 增加 Vercel Serverless API，支持从 GitHub 仓库一键部署前端与识别接口。
-- 增加 GitHub Pages 自动部署工作流。GitHub Pages 仅托管静态前端，默认走演示识别模式。
+- 移除本地模拟识别、演示按钮和演示状态。
+- 相机改为 `getUserMedia` 直接调用手机后置摄像头，不再依赖扫描主题二维码。
+- 扫描框区域直接裁切后发送 OCR，减少卡片标题、边缘文字造成的误识别。
+- 识别成功后随机发放一枚尚未收集的福印；五枚收齐后再次识别仍会随机展示一枚，但不会重复增加进度。
+- 扫描识别动效定位在取景框容器正中央，扫描光束也限制在框内。
+- 修正右上角状态点与扫描按钮的尺寸、间距和垂直对齐。
+- 「我的五福」移除五个主题卡片，只保留五枚印章槽位、收集进度和纪念卡。
+- 实体福卡改为通用手写卡，不再需要主题二维码。
+- API Key 仅保存在服务端环境变量。
 
 ## 技术栈
 
 - React + Vite + TypeScript
-- `qr-scanner`：摄像头读取实体福卡主题二维码
-- `qrcode.react`：生成实体福卡主题二维码
-- GSAP：识别成功与页面动效
-- tsParticles：暖金粒子背景
-- Lottie Web：识别成功光环动画
-- html2canvas：生成冬至纪念卡
-- Express：本地开发 API 代理
-- Vercel Functions：线上豆包视觉识别接口
-- LocalStorage：本机保存已收集福印
+- `getUserMedia`：手机摄像头
+- Canvas：扫描框图像裁切与上传图片压缩
+- Qwen-VL-OCR：手写福字文字识别
+- 千问 OpenAI 兼容 API：服务端 OCR 调用
+- GSAP：识别成功动效
+- tsParticles：暖金粒子
+- Lottie Web：福印动画
+- html2canvas：纪念卡导出
+- Express：本地 API 服务
+- Vercel Functions：线上 API
+- LocalStorage：当前设备保存五福收集进度
+
+## Qwen-VL-OCR 接口
+
+使用截图中的千问 OpenAI 兼容 API：
+
+- 模型：`qwen-vl-ocr-2025-11-20`
+- Base URL：`https://maas.qianwenapi.com/compatible-mode/v1`
+- 请求路径：`/chat/completions`
+- API 官方文档：[Qwen-OCR API Reference](https://www.alibabacloud.com/help/en/model-studio/qwen-vl-ocr-api-reference.md)
+- 模型说明：[Text extraction (Qwen-OCR)](https://www.alibabacloud.com/help/en/model-studio/qwen-vl-ocr)
+
+后端以 OpenAI 兼容格式发送扫描框裁切图，并从 `choices[0].message.content` 读取文字。仅当识别文本中包含「福」时返回 `isFu: true`。
+
+### 环境变量
+
+复制 `.env.example` 为 `.env`，填写：
+
+```env
+QWEN_API_KEY=你的千问API_KEY
+QWEN_BASE_URL=https://maas.qianwenapi.com/compatible-mode/v1
+QWEN_OCR_MODEL=qwen-vl-ocr-2025-11-20
+PORT=8787
+VITE_API_BASE_URL=
+```
+
+不要把 API Key 写入 `VITE_` 前缀变量，也不要提交 `.env`。API Key 必须只存在于服务端。API 调用可能产生费用，按千问控制台实际模型计费为准。
 
 ## 本地运行
 
-建议 Node.js 20 或更新版本。
+需要 Node.js 20 或更新版本。
 
 ```bash
 npm install
@@ -39,99 +65,68 @@ cp .env.example .env
 npm run dev
 ```
 
-打开 `http://localhost:5173`。Vite 在 5173 端口，Express API 在 8787 端口。
-
-Windows PowerShell 复制环境文件：
+Windows PowerShell：
 
 ```powershell
 Copy-Item .env.example .env
 ```
 
-默认 `MOCK_AI=true`，无需 API Key 即可体验页面、主题二维码、识别动效和五福收集。
+打开 `http://localhost:5173`。Vite 将 `/api` 请求代理到本地 Express 服务 `http://localhost:8787`。未配置 API Key 时，页面会显示「待配置」，真实识别请求会返回配置错误，不会假装识别成功。
 
-## 豆包视觉 API
+## 正式部署：GitHub Pages 前端 + Vercel API
 
-在火山方舟创建支持图片理解的视觉模型或推理接入点，在本地 `.env` 或线上部署环境中配置：
+GitHub Pages 只托管静态前端，不能运行 OCR 后端。因此采用双端部署：前端发布到 GitHub Pages，`api/` 下的 OCR 接口部署到 Vercel。Vercel 同时会提供一个可访问的完整站点地址；大陆访问稳定性请见文末说明。
 
-```env
-ARK_API_KEY=你的火山方舟API_KEY
-ARK_MODEL=你的视觉模型ID或Endpoint_ID
-ARK_BASE_URL=https://ark.cn-beijing.volces.com/api/v3
-MOCK_AI=false
-```
+### A. 部署 OCR API 到 Vercel
 
-前端只调用 `/api/recognize`，密钥只存在服务端。视觉模型收到卡片图片后，被要求判断卡片中央手写内容是否为汉字“福”；卡片主题由右下角二维码确定，两者相互独立。
+1. 将本项目推送到 GitHub 仓库。
+2. 在 Vercel 选择 `Add New → Project`，导入该仓库。
+3. 在 Vercel 项目环境变量中添加：
+   - `QWEN_API_KEY`：千问 API Key（请在 Vercel 页面直接添加，不要放入 GitHub）
+   - `QWEN_BASE_URL`：`https://maas.qianwenapi.com/compatible-mode/v1`
+   - `QWEN_OCR_MODEL`：`qwen-vl-ocr-2025-11-20`
+   - `CORS_ORIGIN`：`https://tter1boom.github.io`（不带仓库路径）
 
-**不要把 API Key 写入 `VITE_` 开头的变量，也不要提交 `.env` 到 GitHub。** 豆包是否有免费额度取决于账号、模型和当期计费政策，正式活动前应先确认价格与免费额度。
+4. 部署后记下 Vercel 域名，例如 `https://fujian-fu-demo.vercel.app`。
 
-## 发布到 GitHub Pages（静态演示版）
+### B. 配置 GitHub Pages 前端
 
-GitHub Pages 只托管静态文件，不能直接运行 Express 或保护豆包 API Key。当前项目已提供 `.github/workflows/deploy-pages.yml`：
+1. 在 GitHub 仓库进入 `Settings → Secrets and variables → Actions → New repository secret`。
+2. 新建 Secret：
+   - Name：`VITE_API_BASE_URL`
+   - Value：上一步的 Vercel 域名，例如 `https://fujian-fu-api.vercel.app`
+3. 进入 `Settings → Pages`，选择 `GitHub Actions` 作为发布来源。
+4. 推送到 `main` 分支，等待 `Deploy mobile app to GitHub Pages` 工作流成功。
+5. 复制 GitHub Pages 的 HTTPS 地址，生成二维码分享；也可分享 Vercel 地址。
 
-1. 在 GitHub 新建一个仓库，例如 `fujian-fu-demo`。
-2. 将本项目所有文件推送到仓库的 `main` 分支。
-3. 打开仓库 `Settings → Pages`。
-4. 在 `Build and deployment` 中选择 `GitHub Actions`。
-5. 等待 Actions 中 `Deploy mobile demo to GitHub Pages` 成功。
-6. GitHub 会生成一个公开 HTTPS 页面地址，可复制给老师并制作二维码。
+注意：若只部署 GitHub Pages 而没有配置 Vercel API，网页界面仍能打开，但真实 OCR 不可用。正式二维码发布前，必须先测试 `/api/health` 显示 `configured: true`，并使用真实手写福字完成一次识别。
 
-GitHub Pages 地址可以使用完整手机界面和模拟识别流程；由于 Pages 没有后端，若未单独配置 API 服务，识别会自动退回演示模式。
+## 手机摄像头
 
-## 推荐：通过 GitHub + Vercel 发布正式体验版
+摄像头需要 HTTPS 和用户授权。正式测试建议使用 iPhone Safari、Android Chrome 和微信内置浏览器分别验证。当前相机识别会只截取屏幕取景框内的画面；上传照片则裁切中央区域以尽量排除边缘印刷字。
 
-如果需要真正调用豆包 API，推荐把 GitHub 仓库连接到 Vercel。项目已提供 `vercel.json` 和 `api/` 下的 Serverless Functions：
+识别图片会通过 HTTPS 发送到千问 Qwen-VL-OCR 接口处理；本项目后端不将图片写入本地磁盘或数据库。活动现场应在入口处告知参与者这一点，并避免把无关人脸或个人信息放入取景框。
 
-1. 把项目推送到 GitHub。
-2. 登录 Vercel，选择 `Add New → Project`，导入该 GitHub 仓库。
-3. Framework Preset 选择 Vite（通常会自动识别），Build Command 为 `npm run build`，Output Directory 为 `dist`。
-4. 在 Vercel 项目 `Settings → Environment Variables` 添加：
-   - `ARK_API_KEY`：火山方舟 API Key
-   - `ARK_MODEL`：视觉模型 ID 或 Endpoint ID
-   - `ARK_BASE_URL`：`https://ark.cn-beijing.volces.com/api/v3`
-   - `MOCK_AI`：先设为 `true` 测试，确认后再改为 `false`
-5. 重新部署，获得 Vercel 提供的 HTTPS 访问地址。
-6. 用这个正式访问地址生成二维码，老师用手机微信或浏览器扫码即可打开。
+## 收集逻辑
 
-Vercel 与 GitHub 关联后，后续每次向 `main` 推送代码都可以自动重新部署。正式活动建议使用 Vercel 线上地址作为二维码目标，而不是 GitHub 仓库地址。
-
-如果选择 GitHub Pages 前端 + Vercel 独立 API，需要在前端构建环境设置 `VITE_API_BASE_URL` 为 Vercel API 所在域名，并在 Vercel 环境变量设置 `CORS_ORIGIN` 为 GitHub Pages 的完整 Origin。更省事的方式是直接将整个项目部署到 Vercel。
-
-## 手机摄像头要求
-
-浏览器摄像头需要 HTTPS 和用户授权。电脑本机 `localhost` 是开发例外。正式测试请使用 HTTPS 线上链接，并分别测试 iOS Safari、Android Chrome、微信内置浏览器及校园网。
-
-## 实体福卡
-
-在“我的 → 实体福卡预览”切换五种主题并打印。二维码格式：
-
-`FUJIAN_FU_CARD:FU-01`
-
-主题码只负责识别五种文化主题；AI 视觉模型负责判断中央手写内容是否为“福”。建议实体卡 A5 竖版、哑光纸、留足手写区域，二维码放在右下角。
+- OCR 识别文本包含「福」：从尚未收集的福印中随机抽取一枚并自动收集。
+- OCR 未识别到「福」：不发放福印，提示重新拍摄。
+- 五枚全部收集后：再次识别仍会随机展示一枚已收集福印，不增加总数。
+- 收集记录保存在当前浏览器 LocalStorage，不同设备之间不自动同步。
 
 ## 项目结构
 
 ```text
 fujian-fu-demo/
 ├─ api/
-│  ├─ health.js              # Vercel API 状态
-│  └─ recognize.js           # Vercel 豆包视觉识别代理
-├─ server/index.js           # 本地 Express API
-├─ src/App.tsx               # 手机端分页面与交互
-├─ src/styles.css            # 暖冬视觉与手机端布局
-├─ src/data/themes.ts        # 五福文化内容与主题码
-├─ src/lib/api.ts            # 识别 API 与静态站点模拟回退
-├─ .github/workflows/        # GitHub Pages 自动部署
-├─ .env.example              # 本地环境配置模板
+│  ├─ health.js              # Qwen OCR 服务状态
+│  └─ recognize.js           # Vercel Qwen-VL-OCR 代理
+├─ server/index.js           # 本地 Express OCR API
+├─ src/App.tsx               # 手机端页面与相机识别流程
+├─ src/styles.css            # 暖冬 UI、取景框与动效
+├─ src/data/themes.ts        # 五福文化内容
+├─ src/lib/api.ts            # 前端 API 客户端（无模拟回退）
+├─ .github/workflows/        # GitHub Pages 部署工作流
+├─ .env.example              # 服务端环境变量模板
 └─ vercel.json               # Vercel 部署配置
 ```
-
-## 当前边界
-
-- 静态 GitHub Pages 模式使用模拟识别，不代表真实 AI 识别准确率。
-- 真实识别结果依赖所配置的视觉模型、图片质量和书写方式，需用活动现场实际福卡验收。
-- 五福收集记录保存在当前设备浏览器 LocalStorage，不同手机之间不自动同步。
-- Vercel 视觉 API 有调用费用与平台额度限制，需在活动前确认。
-
-## 独立界面预览
-
-项目根目录的 `preview.html` 是无需安装依赖即可打开的静态交互预览，用来先看手机底部导航和各页面布局。它用于 UI 预览，摄像头、二维码识别和豆包 API 以 React 正式 Demo 为准。

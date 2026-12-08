@@ -51,13 +51,8 @@ export const themes: Theme[] = [
     description: '闽剧、福州评话、十番音乐，是福州传统艺术的不同表达。唱腔、说表、丝竹与锣鼓，承载着闽都人的审美与生活，也让地方文化在舞台和街巷之间继续回响。',
     detail: '传统艺术不只属于过去。一次演出、一段唱腔、一件戏服，都能让今天的人重新靠近这座城市的文化脉搏。',
     fact: '闽剧是福建地方戏曲的重要剧种，福州评话和十番音乐也具有鲜明的地域文化特色。', symbol: '♪', element: '闽剧', color: '#80669A', accent: '#DCD0EA', category: '传统艺术',
-    interaction: '点击音符，试听一段传统戏曲氛围音效（演示音效）。', steps: ['看身段：理解舞台程式', '听唱腔：感受地方韵味', '识戏服：观察色彩与纹样', '读故事：了解剧目与人物']
+    interaction: '通过步骤切换，了解闽剧唱腔、身段与戏服纹样。', steps: ['看身段：理解舞台程式', '听唱腔：感受地方韵味', '识戏服：观察色彩与纹样', '读故事：了解剧目与人物']
   }
 ];
 
 export const getTheme = (id?: string | null) => themes.find((theme) => theme.id === id || theme.code === id) ?? themes[0];
-export const parseCardCode = (raw: string) => {
-  const match = raw.match(/FU[-_:]?0?([1-5])/i) || raw.match(/FUJIAN_FU_CARD[:=](?:fu-)?0?([1-5])/i);
-  if (!match) return null;
-  return themes[Number(match[1]) - 1] ?? null;
-};

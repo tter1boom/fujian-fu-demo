@@ -1,3 +1,5 @@
+import { getQwenSettings } from '../lib/qwen.js';
+
 function setCors(req, res) {
   const allowed = process.env.CORS_ORIGIN || '';
   const origin = req.headers.origin || '';
@@ -15,9 +17,8 @@ export default function handler(req, res) {
   setCors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
-  const apiKey = process.env.ARK_API_KEY || '';
-  const model = process.env.ARK_MODEL || '';
-  const mock = String(process.env.MOCK_AI ?? (!apiKey || !model)).toLowerCase() === 'true' || !apiKey || !model;
+
+  const { configured, model } = getQwenSettings();
   res.setHeader('Cache-Control', 'no-store');
-  return res.status(200).json({ configured: Boolean(apiKey && model && !mock), mock, model: model ? `${model.slice(0, 8)}…` : '未配置' });
+  return res.status(200).json({ configured, model, provider: 'Qwen-VL-OCR' });
 }

@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, CSSProperties, MouseEvent } from 'react';
 import { gsap } from 'gsap';
-import QrScanner from 'qr-scanner';
-import QrScannerWorkerPath from 'qr-scanner/qr-scanner-worker.min.js?url';
-QrScanner.WORKER_PATH = QrScannerWorkerPath;
-import { QRCodeSVG } from 'qrcode.react';
 import html2canvas from 'html2canvas';
 import lottie from 'lottie-web';
 import fuRingAnimation from './assets/fu-ring.json';
@@ -13,11 +9,11 @@ import type { Engine, ISourceOptions } from '@tsparticles/engine';
 import { loadSlim } from '@tsparticles/slim';
 import {
   ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, ChevronRight,
-  CircleHelp, Download, Flower2, Heart, Home, Landmark, LockKeyhole,
-  ScanLine, Settings2, ShieldCheck, Sparkles, Stamp, Upload, UserRound,
-  X, Zap, BookOpen, QrCode
+  CircleHelp, Download, Heart, Home, Landmark,
+  ScanLine, Settings2, Sparkles, Stamp, Upload, UserRound,
+  X, BookOpen
 } from 'lucide-react';
-import { themes, getTheme, parseCardCode } from './data/themes';
+import { themes, getTheme } from './data/themes';
 import type { Theme } from './data/themes';
 import { getApiStatus, recognizeFu } from './lib/api';
 import type { RecognitionResult } from './lib/api';
@@ -74,21 +70,21 @@ function App() {
   const [unlocked, setUnlocked] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('fujian-fu-unlocked') || '[]'); } catch { return []; }
   });
-  const [apiStatus, setApiStatus] = useState<{ configured: boolean; mock: boolean; model: string } | null>(null);
+  const [apiStatus, setApiStatus] = useState<{ configured: boolean; model: string } | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [isRecognizing, setIsRecognizing] = useState(false);
   const [recognition, setRecognition] = useState<RecognitionResult | null>(null);
   const [capturedImage, setCapturedImage] = useState('');
-  const [scanMessage, setScanMessage] = useState('将手写福字和卡片主题码放入取景框');
+  const [scanMessage, setScanMessage] = useState('把手写的福字放入取景框');
   const [showCardModal, setShowCardModal] = useState(false);
   const [showPrintModal, setShowPrintModal] = useState(false);
-  const [printThemeId, setPrintThemeId] = useState(themes[0].id);
   const [showHowModal, setShowHowModal] = useState(false);
   const [activeStep, setActiveStep] = useState(0);
   const [toast, setToast] = useState('');
   const videoRef = useRef<HTMLVideoElement>(null);
-  const scannerRef = useRef<QrScanner | null>(null);
+  const cameraStageRef = useRef<HTMLDivElement>(null);
+  const cameraFrameRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
   const lottieRef = useRef<HTMLDivElement>(null);
@@ -102,8 +98,11 @@ function App() {
   useEffect(() => {
     const particleInit = particlesInitialization ??= initParticlesEngine(async (engine: Engine) => { await loadSlim(engine); });
     particleInit.then(() => setParticlesReady(true));
-    getApiStatus().then(setApiStatus).catch(() => setApiStatus({ configured: false, mock: true, model: '本地演示' }));
-    return () => { scannerRef.current?.destroy(); };
+    getApiStatus().then(setApiStatus).catch(() => setApiStatus({ configured: false, model: '服务不可用' }));
+    return () => {
+      const stream = videoRef.current?.srcObject as MediaStream | null;
+      stream?.getTracks().forEach((track) => track.stop());
+    };
   }, []);
 
   useEffect(() => { localStorage.setItem('fujian-fu-unlocked', JSON.stringify(unlocked)); }, [unlocked]);
@@ -136,9 +135,10 @@ function App() {
   }, []);
 
   const stopCamera = useCallback(() => {
-    scannerRef.current?.stop();
-    scannerRef.current?.destroy();
-    scannerRef.current = null;
+    const video = videoRef.current;
+    const stream = video?.srcObject as MediaStream | null;
+    stream?.getTracks().forEach((track) => track.stop());
+    if (video) video.srcObject = null;
     setCameraReady(false);
   }, []);
 
@@ -149,7 +149,7 @@ function App() {
     if (tab === 'scan') {
       setRecognition(null);
       setCameraError('');
-      setScanMessage('将手写福字和卡片主题码放入取景框');
+      setScanMessage('把手写的福字放入取景框');
     }
   };
 
@@ -167,41 +167,88 @@ function App() {
     setRecognition(null);
     setCapturedImage('');
     setCameraError('');
-    setScanMessage('将手写福字和卡片主题码放入取景框');
+    setScanMessage('把手写的福字放入取景框');
   };
 
   const captureVideo = (video: HTMLVideoElement) => {
+    const stage = cameraStageRef.current;
+    const frame = cameraFrameRef.current;
+    if (!stage || !frame || !video.videoWidth || !video.videoHeight) throw new Error('摄像头画面尚未准备好');
+
+    // 按照 object-fit: cover 的实际显示比例，把取景框坐标映射回视频原图。
+    const stageRect = stage.getBoundingClientRect();
+    const frameRect = frame.getBoundingClientRect();
+    const scale = Math.max(stageRect.width / video.videoWidth, stageRect.height / video.videoHeight);
+    const renderedWidth = video.videoWidth * scale;
+    const renderedHeight = video.videoHeight * scale;
+    const offsetX = (stageRect.width - renderedWidth) / 2;
+    const offsetY = (stageRect.height - renderedHeight) / 2;
+    const sx = Math.max(0, (frameRect.left - stageRect.left - offsetX) / scale);
+    const sy = Math.max(0, (frameRect.top - stageRect.top - offsetY) / scale);
+    const sw = Math.min(video.videoWidth - sx, frameRect.width / scale);
+    const sh = Math.min(video.videoHeight - sy, frameRect.height / scale);
+
     const canvas = document.createElement('canvas');
-    const maxSide = 1280;
-    const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
-    canvas.width = Math.round(video.videoWidth * scale);
-    canvas.height = Math.round(video.videoHeight * scale);
+    const maxSide = 1500;
+    const resize = Math.min(1, maxSide / Math.max(sw, sh));
+    canvas.width = Math.max(1, Math.round(sw * resize));
+    canvas.height = Math.max(1, Math.round(sh * resize));
     const context = canvas.getContext('2d');
     if (!context) throw new Error('无法读取摄像头画面');
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL('image/jpeg', 0.86);
+    context.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.9);
   };
 
-  const runRecognition = async (imageDataUrl: string, theme: Theme) => {
-    setActiveThemeId(theme.id);
+  const cropUploadedImage = (dataUrl: string) => new Promise<string>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => {
+      // 上传的卡片照片按中央手写区裁切，尽量排除边缘印刷文字。
+      const cropWidth = image.width * 0.76;
+      const cropHeight = image.height * 0.66;
+      const sx = (image.width - cropWidth) / 2;
+      const sy = (image.height - cropHeight) / 2;
+      const maxSide = 1500;
+      const resize = Math.min(1, maxSide / Math.max(cropWidth, cropHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(cropWidth * resize));
+      canvas.height = Math.max(1, Math.round(cropHeight * resize));
+      const context = canvas.getContext('2d');
+      if (!context) return resolve(dataUrl);
+      context.drawImage(image, sx, sy, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.9));
+    };
+    image.onerror = () => reject(new Error('无法读取这张图片，请改用 JPG 或 PNG 格式。'));
+    image.src = dataUrl;
+  });
+
+  const runRecognition = async (imageDataUrl: string) => {
     setCapturedImage(imageDataUrl);
     setIsRecognizing(true);
-    setScanMessage('正在辨认手写福字');
+    setCameraError('');
+    setScanMessage('正在识别手写福字');
     try {
-      const result = await recognizeFu(imageDataUrl, theme.id);
+      const result = await recognizeFu(imageDataUrl);
       setRecognition(result);
+      stopCamera();
       if (result.isFu) {
+        const remaining = themes.filter((theme) => !unlocked.includes(theme.id));
+        const pool = remaining.length ? remaining : themes;
+        const awarded = pool[Math.floor(Math.random() * pool.length)];
+        setActiveThemeId(awarded.id);
+        setUnlocked((prev) => prev.includes(awarded.id) ? prev : [...prev, awarded.id]);
         setScanMessage('识别成功');
         setView('result');
       } else {
-        setScanMessage('没有识别到清晰的福字');
-        notify('没有识别到福字，请调整角度再试一次');
+        setScanMessage('没有识别到福字');
+        notify(result.recognizedText ? '没有识别到「福」字，请调整书写区域再试一次' : '没有识别到清晰文字，请重新拍摄');
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : '识别失败';
       setCameraError(message);
+      setScanMessage('识别失败');
       notify(message);
     } finally {
+      stopCamera();
       setIsRecognizing(false);
     }
   };
@@ -210,27 +257,22 @@ function App() {
     const video = videoRef.current;
     if (!video) return;
     setCameraError('');
+    let stream: MediaStream | null = null;
     try {
-      const scanner = new QrScanner(video, (result) => {
-        const theme = parseCardCode(result.data);
-        const currentVideo = videoRef.current;
-        if (!theme || !currentVideo || isRecognizing) return;
-        let image = '';
-        try { image = captureVideo(currentVideo); } catch (error) { setCameraError(error instanceof Error ? error.message : '画面读取失败'); return; }
-        scanner.stop();
-        scanner.destroy();
-        scannerRef.current = null;
-        setCameraReady(false);
-        setActiveThemeId(theme.id);
-        setScanMessage(`已识别${theme.name}`);
-        void runRecognition(image, theme);
-      }, { preferredCamera: 'environment', highlightScanRegion: false, highlightCodeOutline: false, maxScansPerSecond: 5, returnDetailedScanResult: true });
-      scannerRef.current = scanner;
-      await scanner.start();
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('当前浏览器不支持摄像头，请使用图片上传');
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      });
+      video.srcObject = stream;
+      await video.play();
       setCameraReady(true);
+      setScanMessage('将手写福字对准取景框');
     } catch (error) {
+      stream?.getTracks().forEach((track) => track.stop());
+      video.srcObject = null;
       const message = error instanceof Error ? error.message : '摄像头启动失败';
-      setCameraError(message.includes('Permission') ? '请允许浏览器使用摄像头，或改用图片上传。' : message);
+      setCameraError(message.includes('Permission') || message.includes('NotAllowed') ? '请允许浏览器使用摄像头，或改用图片上传。' : message);
     }
   };
 
@@ -241,67 +283,20 @@ function App() {
     reader.readAsDataURL(file);
   });
 
-  const compressImage = (dataUrl: string) => new Promise<string>((resolve) => {
-    const image = new Image();
-    image.onload = () => {
-      const maxSide = 1500;
-      const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(image.width * scale);
-      canvas.height = Math.round(image.height * scale);
-      const context = canvas.getContext('2d');
-      if (!context) return resolve(dataUrl);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    image.onerror = () => resolve(dataUrl);
-    image.src = dataUrl;
-  });
-
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) { notify('请选择图片文件'); return; }
     try {
       const rawImage = await fileToDataUrl(file);
-      const image = await compressImage(rawImage);
+      const image = await cropUploadedImage(rawImage);
       stopCamera();
-      let theme = activeTheme;
-      try {
-        const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
-        theme = parseCardCode(result.data) || activeTheme;
-      } catch { /* 未检测到主题码时，使用当前选中的主题 */ }
-      await runRecognition(image, theme);
+      await runRecognition(image);
     } catch (error) {
       notify(error instanceof Error ? error.message : '图片处理失败');
     } finally {
       event.target.value = '';
     }
-  };
-
-  const simulateDemo = async (theme: Theme = activeTheme) => {
-    setActiveThemeId(theme.id);
-    setIsRecognizing(true);
-    setScanMessage('正在载入演示样本');
-    const canvas = document.createElement('canvas');
-    canvas.width = 720; canvas.height = 720;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#efe3ce'; ctx.fillRect(0, 0, 720, 720);
-    ctx.strokeStyle = '#bd9b67'; ctx.lineWidth = 10; ctx.strokeRect(28, 28, 664, 664);
-    ctx.strokeStyle = '#d3b887'; ctx.lineWidth = 2; ctx.strokeRect(48, 48, 624, 624);
-    ctx.fillStyle = '#8d2d28'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 420px "Ma Shan Zheng", serif'; ctx.fillText('福', 360, 350);
-    ctx.fillStyle = '#9c7b51'; ctx.font = '24px serif'; ctx.fillText('福见榕城 · 演示样本', 360, 630);
-    const demoImage = canvas.toDataURL('image/jpeg', 0.9);
-    setCapturedImage(demoImage);
-    await new Promise((resolve) => window.setTimeout(resolve, 650));
-    setRecognition({ isFu: true, recognizedText: '福', confidence: 0.99, reason: '本地演示样本', provider: 'mock' });
-    setView('result');
-    setIsRecognizing(false);
-  };
-
-  const collectTheme = () => {
-    if (!unlocked.includes(activeTheme.id)) setUnlocked((prev) => [...prev, activeTheme.id]);
-    notify(`已收下${activeTheme.name}`);
   };
 
   const downloadCertificate = async () => {
@@ -321,7 +316,7 @@ function App() {
     <header className="mobile-topbar">
       <button className="mobile-brand-button" onClick={() => goTab('home')} aria-label="返回首页"><Brand compact/></button>
       <div className="mobile-top-actions">
-        <span className={`mobile-api-dot ${!apiStatus || apiStatus.mock ? 'is-mock' : 'is-live'}`} title={!apiStatus || apiStatus.mock ? '演示模式' : 'AI 已连接'} />
+        <span className={`mobile-api-dot ${apiStatus?.configured ? 'is-live' : 'is-offline'}`} title={apiStatus?.configured ? 'Qwen-VL-OCR 已配置' : '识别服务待配置'} />
         <button className="mobile-top-scan" onClick={openScan} aria-label="开始识福"><ScanLine size={19}/></button>
       </div>
     </header>
@@ -354,25 +349,23 @@ function App() {
     </main>}
 
     {view === 'scan' && <main className="mobile-content mobile-scan-page">
-      <div className="mobile-page-heading"><div><span>WRITE A BLESSING</span><h1>识福</h1></div><div className="mobile-ai-state"><i/> {!apiStatus || apiStatus.mock ? '演示模式' : 'AI 已连接'}</div></div>
-      <div className="mobile-theme-picker">{themes.map((theme) => <button key={theme.id} className={activeThemeId === theme.id ? 'selected' : ''} onClick={() => setActiveThemeId(theme.id)} style={{ '--theme-color': theme.color } as CSSProperties}><span>{theme.symbol}</span>{theme.name}</button>)}</div>
+      <div className="mobile-page-heading"><div><span>WRITE A BLESSING</span><h1>识福</h1></div><div className={`mobile-ai-state ${apiStatus?.configured ? 'is-live' : 'is-offline'}`}><i/> {apiStatus?.configured ? 'AI 已配置' : '待配置'}</div></div>
       <div className="mobile-camera-card">
-        <div className="mobile-camera-stage">
+        <div className="mobile-camera-stage" ref={cameraStageRef}>
           <video ref={videoRef} className={`mobile-camera-video ${cameraReady ? 'visible' : ''}`} muted playsInline/>
           {!cameraReady && <div className="mobile-camera-placeholder"><div className="mobile-camera-icon"><Camera size={27}/></div><span>把福字放进镜头</span><div className="mobile-camera-fu">福</div></div>}
-          <div className="mobile-camera-frame"><i className="corner tl"/><i className="corner tr"/><i className="corner bl"/><i className="corner br"/><div className="mobile-scan-beam"/></div>
+          <div className={`mobile-camera-frame ${isRecognizing ? 'recognizing' : ''}`} ref={cameraFrameRef}><i className="corner tl"/><i className="corner tr"/><i className="corner bl"/><i className="corner br"/><div className="mobile-scan-beam"/>{isRecognizing && <div className="mobile-frame-ai-overlay"><div className="mobile-frame-ai-ring"><span>福</span></div></div>}</div>
           <span className="mobile-camera-label">{cameraReady ? 'CAMERA LIVE' : 'CAMERA READY'}</span>
         </div>
-        <div className="mobile-camera-status"><span className={isRecognizing ? 'working' : ''}>{isRecognizing ? 'AI 正在识别' : scanMessage}</span><span>{activeTheme.code}</span></div>
+        <div className="mobile-camera-status"><span className={isRecognizing ? 'working' : ''}>{isRecognizing ? 'Qwen 正在识别' : scanMessage}</span></div>
         {cameraError && <div className="mobile-error">{cameraError}</div>}
         <div className="mobile-camera-actions">
-          {!cameraReady ? <button className="mobile-primary full" onClick={startCamera} disabled={isRecognizing}><Camera size={18}/> 打开相机</button> : <button className="mobile-primary full" onClick={() => { if (videoRef.current) { const image = captureVideo(videoRef.current); stopCamera(); void runRecognition(image, activeTheme); } }} disabled={isRecognizing}><ScanLine size={18}/> 拍摄识别</button>}
-          <div className="mobile-secondary-actions"><button onClick={() => fileInputRef.current?.click()}><Upload size={17}/> 上传照片</button><button onClick={() => simulateDemo(activeTheme)} disabled={isRecognizing}><Zap size={17}/> 体验演示</button></div>
+          {!cameraReady ? <button className="mobile-primary full" onClick={startCamera} disabled={isRecognizing}><Camera size={18}/> 打开相机</button> : <button className="mobile-primary full" onClick={() => { if (videoRef.current) { try { const image = captureVideo(videoRef.current); void runRecognition(image); } catch (error) { notify(error instanceof Error ? error.message : '拍摄失败'); } } }} disabled={isRecognizing}><ScanLine size={18}/> {isRecognizing ? '正在识别' : '识别福字'}</button>}
+          <div className="mobile-secondary-actions"><button onClick={() => fileInputRef.current?.click()} disabled={isRecognizing}><Upload size={17}/> 上传照片</button>{cameraReady && <button onClick={stopCamera}>关闭相机</button>}</div>
           <input ref={fileInputRef} type="file" accept="image/*" capture="environment" hidden onChange={handleUpload}/>
-          {cameraReady && <button className="mobile-stop-camera" onClick={stopCamera}>关闭相机</button>}
         </div>
       </div>
-      <div className="mobile-scan-foot"><ShieldCheck size={15}/> 扫描卡片主题码后，AI 会识别中央手写的「福」。</div>
+      {!apiStatus?.configured && <div className="mobile-api-warning">识别服务尚未配置，添加百炼 API Key 后即可使用。</div>}
     </main>}
 
     {view === 'result' && <main className="mobile-content mobile-result-page" ref={successRef}>
@@ -380,17 +373,16 @@ function App() {
       <div className="mobile-result-back"><button onClick={openScan}><ArrowLeft size={17}/> 再识一次</button></div>
       <div className="mobile-success-stage">
         <div className="mobile-lottie-burst" ref={lottieRef}/><div className="mobile-success-ring ring-one"/><div className="mobile-success-ring ring-two"/><div className="mobile-success-ring ring-three"/>
-        <div className="mobile-success-character">福</div><div className="mobile-success-stamp">榕</div><span className="success-star star-one">✦</span><span className="success-star star-two">✧</span>
+        <div className="mobile-success-character">福</div><div className="mobile-success-stamp">{activeTheme.symbol}</div><span className="success-star star-one">✦</span><span className="success-star star-two">✧</span>
       </div>
       <div className="mobile-success-copy">
         <span className="mobile-success-kicker"><CheckCircle2 size={15}/> AI识别成功</span>
-        <h1>写得真好。</h1>
-        <p>你的「福」已被认出，榕城故事正在开启。</p>
+        <h1>获得{activeTheme.name}</h1>
+        <p>识别到手写「福」，随机送你一枚榕城福印。</p>
         {capturedImage && <div className="mobile-captured-preview"><img src={capturedImage} alt="刚刚识别的手写福字"/><span>你的手写作品</span></div>}
         <div className="mobile-result-theme"><span style={{ background: activeTheme.color }}>{activeTheme.symbol}</span><div><strong>{activeTheme.name}</strong><small>{activeTheme.tagline}</small></div><ChevronRight size={18}/></div>
-        <button className="mobile-primary full" onClick={() => openTheme(activeTheme)}>进入文化故事 <ArrowRight size={17}/></button>
-        <button className="mobile-outline full" onClick={() => { collectTheme(); goTab('collection'); }}><Stamp size={17}/> 收下这枚福印</button>
-        <span className="mobile-recognition-mode">{recognition?.provider === 'doubao' ? '豆包视觉识别' : '演示识别结果'}</span>
+        <button className="mobile-primary full" onClick={() => openTheme(activeTheme)}>了解这枚福 <ArrowRight size={17}/></button>
+        <button className="mobile-outline full" onClick={() => goTab('collection')}><Stamp size={17}/> 查看我的五福</button>
       </div>
     </main>}
 
@@ -408,7 +400,7 @@ function App() {
         <section className="mobile-culture-story mobile-culture-reveal"><span className="mobile-card-kicker">THE STORY</span><h2>{activeTheme.short}</h2><p>{activeTheme.detail}</p></section>
         <section className="mobile-culture-fact mobile-culture-reveal"><div><BookOpen size={17}/><strong>榕城小知识</strong></div><p>{activeTheme.fact}</p></section>
         <section className="mobile-culture-interaction mobile-culture-reveal"><div className="mobile-interaction-heading"><span>文化探索</span><b>0{activeStep + 1} / 0{activeTheme.steps.length}</b></div><h3>{activeTheme.steps[activeStep]}</h3><p>{activeTheme.interaction}</p><div className="mobile-interaction-controls"><button onClick={() => setActiveStep((prev) => (prev - 1 + activeTheme.steps.length) % activeTheme.steps.length)} aria-label="上一步"><ArrowLeft size={16}/></button><div>{activeTheme.steps.map((_, i) => <button key={i} className={i === activeStep ? 'active' : ''} onClick={() => setActiveStep(i)} aria-label={`第${i + 1}步`}/>)}</div><button onClick={() => setActiveStep((prev) => (prev + 1) % activeTheme.steps.length)} aria-label="下一步"><ArrowRight size={16}/></button></div></section>
-        <button className="mobile-primary full mobile-collect-cta" onClick={collectTheme}><Stamp size={17}/>{unlocked.includes(activeTheme.id) ? '已收下这枚福印' : '收下这枚福印'}</button>
+        <button className="mobile-primary full mobile-collect-cta" onClick={() => goTab('collection')}><Stamp size={17}/> 查看我的五福</button>
         <div className="mobile-next-theme"><span>继续探索</span>{themes.filter((theme) => theme.id !== activeTheme.id).slice(0, 2).map((theme) => <button key={theme.id} onClick={() => openTheme(theme)}><span style={{ background: theme.color }}>{theme.symbol}</span>{theme.name}<ChevronRight size={15}/></button>)}</div>
       </>}
     </main>}
@@ -416,8 +408,8 @@ function App() {
     {view === 'collection' && <main className="mobile-content mobile-collection-page">
       <div className="mobile-page-heading"><div><span>YOUR BLESSINGS</span><h1>我的五福</h1></div><div className="mobile-collection-total"><strong>{unlocked.length}<small>/5</small></strong><span>已收集</span></div></div>
       <div className="mobile-collection-progress"><div style={{ width: `${unlocked.length * 20}%` }}/></div>
-      <div className="mobile-collection-grid">{themes.map((theme, index) => <button key={theme.id} className={`mobile-collection-card ${unlocked.includes(theme.id) ? 'collected' : ''}`} onClick={() => openTheme(theme)} style={{ '--theme-color': theme.color, '--theme-accent': theme.accent } as CSSProperties}><span className="mobile-collection-index">0{index + 1}</span><div className="mobile-collection-seal">{unlocked.includes(theme.id) ? theme.symbol : <LockKeyhole size={24}/>}</div><strong>{theme.name}</strong><small>{unlocked.includes(theme.id) ? '已收集' : '待解锁'}</small></button>)}</div>
-      <div className="mobile-collection-message"><Sparkles size={19}/><div><strong>{unlocked.length === 5 ? '榕城五福，集齐了。' : '每一枚福印，都是一份祝福。'}</strong><span>{unlocked.length === 5 ? '生成你的专属冬至纪念卡。' : `再收集 ${5 - unlocked.length} 枚，完成五福收藏。`}</span></div></div>
+      <div className="mobile-seal-grid">{themes.map((theme, index) => <div key={theme.id} className={`mobile-seal-slot ${unlocked.includes(theme.id) ? 'collected' : ''}`}><span className="mobile-seal-number">0{index + 1}</span><div className="mobile-seal-face">{unlocked.includes(theme.id) ? '福' : ''}</div></div>)}</div>
+      <div className="mobile-collection-message"><Sparkles size={19}/><div><strong>{unlocked.length === 5 ? '榕城五福，集齐了。' : '每一枚福印，都是一份祝福。'}</strong><span>{unlocked.length === 5 ? '你的专属冬至纪念卡已可生成。' : `再识别 ${5 - unlocked.length} 次福字，继续收集。`}</span></div></div>
       <button className="mobile-primary full" onClick={() => setShowCardModal(true)} disabled={unlocked.length === 0}><Download size={17}/> 生成纪念卡</button>
     </main>}
 
@@ -426,19 +418,19 @@ function App() {
       <section className="mobile-profile-brand"><div className="mobile-profile-seal">榕</div><div><h2>福见榕城</h2><p>智能工程学院冬至数字文化互动</p></div></section>
       <section className="mobile-profile-list">
         <button onClick={() => setShowHowModal(true)}><span><CircleHelp size={18}/> 活动玩法</span><ChevronRight size={17}/></button>
-        <button onClick={() => setShowPrintModal(true)}><span><QrCode size={18}/> 实体福卡预览</span><ChevronRight size={17}/></button>
-        <button onClick={() => notify(apiStatus?.mock ? '当前为演示模式' : `已连接 ${apiStatus?.model || 'AI 模型'}`)}><span><Settings2 size={18}/> 识别服务状态</span><span className={`mobile-profile-status ${apiStatus?.mock ? 'is-mock' : 'is-live'}`}>{apiStatus?.mock ? '演示模式' : '已连接'}</span></button>
+        <button onClick={() => setShowPrintModal(true)}><span><Stamp size={18}/> 实体福卡预览</span><ChevronRight size={17}/></button>
+        <button onClick={() => notify(apiStatus?.configured ? `已配置 ${apiStatus.model}` : '请在服务端配置 DASHSCOPE_API_KEY')}><span><Settings2 size={18}/> 识别服务状态</span><span className={`mobile-profile-status ${apiStatus?.configured ? 'is-live' : 'is-offline'}`}>{apiStatus?.configured ? '已配置' : '待配置'}</span></button>
       </section>
-      <div className="mobile-profile-footer"><span>福见榕城 · V1.1</span><strong>愿你所写皆成愿，所遇皆是福。</strong></div>
+      <div className="mobile-profile-footer"><span>福见榕城 · V1.2</span><strong>愿你所写皆成愿，所遇皆是福。</strong></div>
     </main>}
 
     <nav className="mobile-bottom-nav" aria-label="主导航">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={activeTab === id ? 'active' : ''} onClick={() => goTab(id)} aria-current={activeTab === id ? 'page' : undefined}><span className="mobile-nav-icon"><Icon size={20} strokeWidth={activeTab === id ? 2.25 : 1.7}/>{id === 'collection' && unlocked.length > 0 && <i>{unlocked.length}</i>}</span><small>{label}</small></button>)}</nav>
 
-    {showPrintModal && <div className="modal-backdrop" onClick={closeModal}><div className="print-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="section-kicker">PHYSICAL BLESSING CARD</div><h2>实体福卡预览</h2><div className="print-theme-picker">{themes.map((theme) => <button key={theme.id} className={printThemeId === theme.id ? 'active' : ''} onClick={() => setPrintThemeId(theme.id)}>{theme.name}</button>)}</div><div className="physical-card" style={{ '--theme-color': getTheme(printThemeId).color, '--theme-accent': getTheme(printThemeId).accent } as CSSProperties}><div className="physical-card-head"><span>福见榕城 · {getTheme(printThemeId).code}</span><span>INTELLIGENT ENGINEERING</span></div><div className="physical-card-title">{getTheme(printThemeId).name}</div><div className="physical-card-tagline">{getTheme(printThemeId).tagline}</div><div className="physical-card-writing"><span>福</span><small>请在此处亲手写下你的福</small></div><div className="physical-card-bottom"><div><strong>一笔写福 · 一镜识福 · 一城见福</strong><small>智能工程学院冬至主题活动</small></div><QRCodeSVG value={`FUJIAN_FU_CARD:${getTheme(printThemeId).code}`} size={58} level="M" includeMargin={false}/></div></div><div className="print-modal-actions"><button className="btn-primary" onClick={() => window.print()}><Download size={16}/> 打印 / 保存</button><button className="btn-ghost-dark" onClick={closeModal}>关闭</button></div></div></div>}
+    {showPrintModal && <div className="modal-backdrop" onClick={closeModal}><div className="print-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="section-kicker">PHYSICAL BLESSING CARD</div><h2>手写福卡</h2><div className="physical-card" style={{ "--theme-color": "#A63F36", "--theme-accent": "#E7D1A7" } as CSSProperties}><div className="physical-card-head"><span>福见榕城 · 写福卡</span><span>INTELLIGENT ENGINEERING</span></div><div className="physical-card-title">一笔写福</div><div className="physical-card-tagline">写下你的福，遇见榕城文化</div><div className="physical-card-writing"><span aria-hidden="true"/><small>在此落笔</small></div><div className="physical-card-bottom"><div><strong>一笔写福 · 一镜识福 · 一城见福</strong><small>智能工程学院冬至主题活动</small></div><div className="physical-card-mark">榕</div></div></div><div className="print-modal-actions"><button className="btn-primary" onClick={() => window.print()}><Download size={16}/> 打印 / 保存</button><button className="btn-ghost-dark" onClick={closeModal}>关闭</button></div></div></div>}
 
-    {showCardModal && <div className="modal-backdrop" onClick={closeModal}><div className="certificate-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="certificate" ref={certificateRef}><div className="certificate-topline">FUZHOU · WINTER SOLSTICE · 2026</div><div className="certificate-flower">✿</div><div className="certificate-title">福见榕城</div><div className="certificate-subtitle">我的冬至五福纪念卡</div><div className="certificate-seals">{themes.map((theme) => <div key={theme.id} className={unlocked.includes(theme.id) ? 'seal-collected' : 'seal-empty'}><span>{unlocked.includes(theme.id) ? theme.symbol : '福'}</span><small>{theme.name}</small></div>)}</div><div className="certificate-message">愿你所写皆成愿，所遇皆是福。</div><div className="certificate-footer">智能工程学院 · 福见榕城数字文化体验</div></div><button className="btn-primary full" onClick={downloadCertificate}><Download size={16}/> 保存纪念卡图片</button></div></div>}
+    {showCardModal && <div className="modal-backdrop" onClick={closeModal}><div className="certificate-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="certificate" ref={certificateRef}><div className="certificate-topline">FUZHOU · WINTER SOLSTICE · 2026</div><div className="certificate-flower">✿</div><div className="certificate-title">福见榕城</div><div className="certificate-subtitle">我的冬至五福纪念卡</div><div className="certificate-seals">{themes.map((theme, index) => <div key={theme.id} className={unlocked.includes(theme.id) ? 'seal-collected' : 'seal-empty'}><span>{unlocked.includes(theme.id) ? '福' : '·'}</span><small>0{index + 1}</small></div>)}</div><div className="certificate-message">愿你所写皆成愿，所遇皆是福。</div><div className="certificate-footer">智能工程学院 · 福见榕城数字文化体验</div></div><button className="btn-primary full" onClick={downloadCertificate}><Download size={16}/> 保存纪念卡图片</button></div></div>}
 
-    {showHowModal && <div className="modal-backdrop" onClick={closeModal}><div className="how-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="section-kicker">HOW TO PLAY</div><h2>三步，遇见你的榕城福。</h2><div className="modal-step"><span>01</span><div><strong>亲手写福</strong><p>选择主题福卡，在留白处写下福字。</p></div></div><div className="modal-step"><span>02</span><div><strong>镜头识福</strong><p>扫描卡片，AI 辨认手写内容。</p></div></div><div className="modal-step"><span>03</span><div><strong>收下福气</strong><p>进入文化页面，收集数字福印。</p></div></div><button className="btn-primary full" onClick={() => { closeModal(); openScan(); }}>开始识福 <ArrowRight size={16}/></button></div></div>}
+    {showHowModal && <div className="modal-backdrop" onClick={closeModal}><div className="how-modal" onClick={(e: MouseEvent<HTMLDivElement>) => e.stopPropagation()}><button className="modal-close" onClick={closeModal}><X size={18}/></button><div className="section-kicker">HOW TO PLAY</div><h2>三步，遇见你的榕城福。</h2><div className="modal-step"><span>01</span><div><strong>亲手写福</strong><p>在福卡留白处亲手写下一个福字。</p></div></div><div className="modal-step"><span>02</span><div><strong>镜头识福</strong><p>打开相机，让 Qwen-VL-OCR 识别手写福字。</p></div></div><div className="modal-step"><span>03</span><div><strong>收下福气</strong><p>识别成功后随机获得一枚榕城福印。</p></div></div><button className="btn-primary full" onClick={() => { closeModal(); openScan(); }}>开始识福 <ArrowRight size={16}/></button></div></div>}
 
     {toast && <div className="toast-message"><CheckCircle2 size={16}/>{toast}</div>}
   </div>;
