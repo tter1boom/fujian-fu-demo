@@ -30,7 +30,7 @@ jobs:
         run: npm install
       - name: Build
         env:
-          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_API_BASE_URL: https://legal-salamander-d5eswqocad25242-1554933085.ap-shanghai.app.tcloudbase.com
         run: npm run build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

@@ -1,0 +1,14 @@
+{
+  "name": "fujian-fu-cloudbase-api",
+  "private": true,
+  "version": "1.3.0",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "description": "福见榕城 Qwen-VL-OCR API for Tencent CloudBase HTTP Cloud Function"
+}

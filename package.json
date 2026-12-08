@@ -1,7 +1,7 @@
 {
   "name": "fujian-fu",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "type": "module",
   "scripts": {
     "dev": "concurrently \"vite --host 0.0.0.0\" \"node server/index.js\"",
@@ -34,5 +34,5 @@
     "vite": "^6.0.7",
     "@vitejs/plugin-react": "^4.3.4"
   },
-  "description": "福见榕城 · 手机端 Qwen-VL-OCR AI 识福与福州文化互动 H5"
+  "description": "福见榕城 · 手机端 Qwen-VL-OCR AI 识福 H5（GitHub Pages + 腾讯云 CloudBase）"
 }

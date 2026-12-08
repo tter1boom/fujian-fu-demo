@@ -5,22 +5,15 @@ export function getQwenSettings() {
   const apiKey = process.env.QWEN_API_KEY || '';
   const baseUrl = (process.env.QWEN_BASE_URL || DEFAULT_QWEN_BASE_URL).replace(/\/+$/, '');
   const model = process.env.QWEN_OCR_MODEL || DEFAULT_QWEN_MODEL;
-  const configured = Boolean(
-    apiKey &&
-    !apiKey.includes('your-qwen') &&
-    baseUrl.startsWith('https://')
-  );
-
+  const configured = Boolean(apiKey && !apiKey.includes('your-qwen') && baseUrl.startsWith('https://'));
   return { apiKey, baseUrl, model, configured };
 }
 
-export function getRecognizedText(payload) {
+function getRecognizedText(payload) {
   const content = payload?.choices?.[0]?.message?.content
     ?? payload?.output?.choices?.[0]?.message?.content;
-
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return String(payload?.output?.text || '');
-
   return content.map((item) => {
     if (typeof item?.text === 'string') return item.text;
     const words = item?.ocr_result?.words_info;
@@ -29,11 +22,9 @@ export function getRecognizedText(payload) {
   }).filter(Boolean).join('\n');
 }
 
-export async function recognizeImage(imageDataUrl) {
+export async function recognize(imageDataUrl) {
   const { apiKey, baseUrl, model } = getQwenSettings();
-  const endpoint = baseUrl.endsWith('/chat/completions')
-    ? baseUrl
-    : `${baseUrl}/chat/completions`;
+  const endpoint = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
   const upstream = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -47,7 +38,9 @@ export async function recognizeImage(imageDataUrl) {
         content: [
           {
             type: 'image_url',
-            image_url: { url: imageDataUrl }
+            image_url: { url: imageDataUrl },
+            min_pixels: 3072,
+            max_pixels: 8388608
           },
           {
             type: 'text',
@@ -61,14 +54,18 @@ export async function recognizeImage(imageDataUrl) {
 
   const raw = await upstream.json().catch(() => ({}));
   if (!upstream.ok) {
-    const error = new Error(String(raw?.error?.message || raw?.message || raw?.code || `千问 OCR 请求失败（${upstream.status}）`));
-    error.status = upstream.status;
+    const message = raw?.error?.message || raw?.message || raw?.code || `千问 OCR 请求失败（${upstream.status}）`;
+    const error = new Error(String(message));
+    error.statusCode = upstream.status >= 500 ? 502 : upstream.status;
     error.requestId = raw?.request_id || raw?.id;
     throw error;
   }
 
+  const recognizedText = getRecognizedText(raw).trim();
   return {
-    recognizedText: getRecognizedText(raw).trim(),
+    isFu: recognizedText.replace(/\s/g, '').includes('福'),
+    recognizedText,
+    provider: 'qwen-vl-ocr',
     requestId: raw?.request_id || raw?.id || undefined
   };
 }

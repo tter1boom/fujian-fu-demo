@@ -3,25 +3,37 @@ import express from 'express';
 import cors from 'cors';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getQwenSettings, recognizeImage } from '../lib/qwen.js';
+import { getQwenSettings, recognize } from '../cloudbase-function/qwen.js';
 
 const app = express();
 const port = Number(process.env.PORT || 8787);
 const { model: defaultModel } = getQwenSettings();
 
-app.use(cors({ origin: process.env.CORS_ORIGIN || true }));
+const allowedOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((value) => value.trim())
+  .filter(Boolean);
+
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || !allowedOrigins.length || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  }
+}));
 app.use(express.json({ limit: '5mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   const { configured, model } = getQwenSettings();
-  res.json({ configured, model, provider: 'Qwen-VL-OCR' });
+  return res.json({ configured, model, provider: 'Qwen-VL-OCR' });
 });
 
 app.post('/api/recognize', async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!getQwenSettings().configured) {
-    return res.status(503).json({ error: '识别服务尚未配置，请在服务端环境变量中填写千问 API Key。' });
+    return res.status(503).json({ error: '识别服务尚未配置，请在服务端环境变量中填写 QWEN_API_KEY。' });
   }
 
   const { imageDataUrl } = req.body || {};
@@ -33,16 +45,14 @@ app.post('/api/recognize', async (req, res) => {
   }
 
   try {
-    const { recognizedText, requestId } = await recognizeImage(imageDataUrl);
-    const isFu = recognizedText.replace(/\s/g, '').includes('福');
-    return res.json({ isFu, recognizedText, provider: 'qwen-vl-ocr', requestId });
+    return res.json(await recognize(imageDataUrl));
   } catch (error) {
     console.error('[qwen-vl-ocr]', error);
-    const status = error?.status >= 400 && error?.status < 500 ? error.status : 502;
-    const message = error instanceof Error && error.name === 'TimeoutError'
+    const statusCode = Number(error?.statusCode) || 502;
+    const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
       ? '识别超时，请检查网络后重试。'
-      : error instanceof Error ? error.message : '识别服务发生错误';
-    return res.status(status).json({ error: message, requestId: error?.requestId });
+      : error?.message || '识别服务发生错误';
+    return res.status(statusCode).json({ error: message, requestId: error?.requestId });
   }
 });
 
@@ -56,5 +66,5 @@ if (process.env.NODE_ENV === 'production') {
 app.listen(port, '0.0.0.0', () => {
   const { configured, model } = getQwenSettings();
   console.log(`福见榕城 API server running at http://localhost:${port}`);
-  console.log(configured ? `AI mode: Qwen-VL-OCR (${model})` : 'AI mode: NOT CONFIGURED (set QWEN_API_KEY)');
+  console.log(configured ? `AI mode: Qwen-VL-OCR (${model})` : `AI mode: NOT CONFIGURED (set QWEN_API_KEY; default model ${defaultModel})`);
 });
