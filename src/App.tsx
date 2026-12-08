@@ -419,7 +419,7 @@ function App() {
       <section className="mobile-profile-list">
         <button onClick={() => setShowHowModal(true)}><span><CircleHelp size={18}/> 活动玩法</span><ChevronRight size={17}/></button>
         <button onClick={() => setShowPrintModal(true)}><span><Stamp size={18}/> 实体福卡预览</span><ChevronRight size={17}/></button>
-        <button onClick={() => notify(apiStatus?.configured ? `已配置 ${apiStatus.model}` : '请在服务端配置 DASHSCOPE_API_KEY')}><span><Settings2 size={18}/> 识别服务状态</span><span className={`mobile-profile-status ${apiStatus?.configured ? 'is-live' : 'is-offline'}`}>{apiStatus?.configured ? '已配置' : '待配置'}</span></button>
+        <button onClick={() => notify(apiStatus?.configured ? `已配置 ${apiStatus.model}` : '请在服务端配置 QWEN_API_KEY')}><span><Settings2 size={18}/> 识别服务状态</span><span className={`mobile-profile-status ${apiStatus?.configured ? 'is-live' : 'is-offline'}`}>{apiStatus?.configured ? '已配置' : '待配置'}</span></button>
       </section>
       <div className="mobile-profile-footer"><span>福见榕城 · V1.2</span><strong>愿你所写皆成愿，所遇皆是福。</strong></div>
     </main>}
