@@ -308,8 +308,10 @@ body { background: #e9dfd3; }
 .mobile-culture-interaction { margin-top: 10px; padding: 15px; border: 1px solid rgba(163,117,75,.16); border-radius: 14px; background: #fbf7ef; }
 .mobile-interaction-heading { display: flex; justify-content: space-between; color: #a17853; font-size: 10px; }.mobile-interaction-heading b { font-size: 9px; font-weight: 500; }
 .mobile-culture-interaction h3 { margin: 10px 0 5px; color: #593d3b; font-family: 'Noto Serif SC',serif; font-size: 15px; }
-.mobile-interaction-controls { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; }
+.mobile-interaction-controls { margin-top: 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 .mobile-interaction-controls > button { width: 30px; height: 30px; display: grid; place-items: center; border: 1px solid rgba(152,112,79,.2); border-radius: 50%; background: #f3e8d9; color: #916b54; }
+.mobile-interaction-controls > button:first-child { justify-self: start; }
+.mobile-interaction-controls > button:last-child { justify-self: end; }
 .mobile-interaction-controls > div { display: flex; align-items: center; gap: 6px; }.mobile-interaction-controls > div button { width: 6px; height: 6px; padding: 0; border: 0; border-radius: 10px; background: #d9c7af; }.mobile-interaction-controls > div button.active { width: 19px; background: #a74b3d; }
 .mobile-collect-cta { margin-top: 13px; }
 .mobile-next-theme { margin-top: 19px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }.mobile-next-theme > span { grid-column: 1/-1; color: #a27f5b; font-size: 10px; }.mobile-next-theme button { min-width: 0; padding: 9px; display: flex; align-items: center; gap: 6px; border: 1px solid rgba(140,105,77,.14); border-radius: 10px; background: #fffaf3; color: #71574c; font-size: 10px; }.mobile-next-theme button span { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; color: white; }.mobile-next-theme button svg { margin-left: auto; }
@@ -327,7 +329,7 @@ body { background: #e9dfd3; }
 .mobile-page-heading + .mobile-theme-picker { margin-top: -5px; }
 .mobile-content .theme-art { position: relative; overflow: hidden; background: linear-gradient(145deg,color-mix(in srgb,var(--theme-color) 82%,#f4d8ad),color-mix(in srgb,var(--theme-color) 65%,#58363b)); }
 .mobile-content .theme-art .art-symbol { color: rgba(255,244,224,.22); }.mobile-content .theme-art .art-object { color: #fff0d8; text-shadow: 0 4px 18px rgba(48,26,27,.2); }.mobile-content .theme-art .art-caption { color: rgba(255,242,221,.72); }
-.mobile-app-shell .modal-backdrop { position: fixed; z-index: 150; }.mobile-app-shell .print-modal { width: min(calc(100vw - 28px),480px); max-height: 90dvh; overflow-y: auto; border-radius: 19px; }.mobile-app-shell .certificate-modal, .mobile-app-shell .how-modal { width: min(calc(100vw - 28px),440px); max-height: 88dvh; overflow-y: auto; border-radius: 18px; }
+.mobile-app-shell .modal-backdrop { position: fixed; z-index: 150; }.mobile-app-shell .print-modal { width: min(calc(100vw - 28px),480px); max-height: 90dvh; overflow-y: auto; border-radius: 19px; }.mobile-app-shell .certificate-modal, .mobile-app-shell .how-modal { width: min(calc(100vw - 28px),440px); max-height: 88dvh; overflow-y: auto; border-radius: 18px; }.mobile-app-shell .certificate-modal { display: flex; flex-direction: column; padding: 12px 16px 16px; }.mobile-app-shell .certificate-modal > .modal-close { position: relative; top: auto; right: auto; align-self: flex-end; flex: 0 0 auto; margin: 0 -8px 6px 0; }
 .mobile-app-shell .toast-message { position: fixed; z-index: 200; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100% - 34px); padding: 11px 16px; border: 1px solid rgba(225,197,153,.28); border-radius: 30px; background: rgba(55,37,43,.94); color: #fff0d9; font-size: 11px; box-shadow: 0 8px 25px rgba(42,26,30,.18); }
 @media (min-width: 561px) { .app-shell.mobile-app-shell { min-height: 100vh; } }
 @media (max-width: 390px) {
@@ -521,6 +523,11 @@ body { background: #e9dfd3; }
   filter: none;
   box-shadow: 0 0 13px rgba(37,82,146,.28);
 }
+.certificate-seals .certificate-seal-emblem { width: 42px; height: 42px; padding: 3px; }
+.certificate-seals .certificate-seal-emblem img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: contain; transition: opacity .35s ease, filter .35s ease; }
+.certificate-seals .seal-empty .certificate-seal-emblem img { opacity: .38; filter: grayscale(.35) brightness(.84); }
+.certificate-seals .seal-collected .certificate-seal-emblem img { opacity: 1; filter: none; }
+@media (max-width: 760px) { .certificate-seals .certificate-seal-emblem { width: 34px; height: 34px; } }
 .mobile-collection-message { margin-top: 0; }
 .mobile-recognition-mode { color: #a58d75; font-size: 9px; letter-spacing: .5px; }
 .mobile-camera-actions .mobile-secondary-actions { justify-content: center; }
