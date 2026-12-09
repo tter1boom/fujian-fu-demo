@@ -49,7 +49,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={`brand ${compact ? 'brand-compact' : ''}`}>
     <div className="brand-mark"><span>福</span><i /></div>
-    <div className="brand-copy"><strong>福见榕城</strong><small>INTELLIGENT ENGINEERING</small></div>
+    <div className="brand-copy"><strong>笔墨迎福</strong><small>INTELLIGENT ENGINEERING</small></div>
   </div>;
 }
 
@@ -72,6 +72,7 @@ function App() {
   });
   const [apiStatus, setApiStatus] = useState<{ configured: boolean; model: string } | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [isRecognizing, setIsRecognizing] = useState(false);
   const [recognition, setRecognition] = useState<RecognitionResult | null>(null);
@@ -256,6 +257,8 @@ function App() {
   const startCamera = async () => {
     const video = videoRef.current;
     if (!video) return;
+    if (cameraStarting || cameraReady) return;
+    setCameraStarting(true);
     setCameraError('');
     let stream: MediaStream | null = null;
     try {
@@ -273,8 +276,14 @@ function App() {
       video.srcObject = null;
       const message = error instanceof Error ? error.message : '摄像头启动失败';
       setCameraError(message.includes('Permission') || message.includes('NotAllowed') ? '请允许浏览器使用摄像头，或改用图片上传。' : message);
+    } finally {
+      setCameraStarting(false);
     }
   };
+
+  useEffect(() => {
+    if (view === 'scan' && !cameraReady) void startCamera();
+  }, [view]);
 
   const fileToDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -326,7 +335,7 @@ function App() {
         {particlesReady && <Particles id="mobile-home-particles" options={particleOptions} className="mobile-home-particles"/>}
         <div className="mobile-home-copy">
           <span className="mobile-eyebrow">智能工程学院 · 冬至特别企划</span>
-          <h1>福见<span>榕城</span></h1>
+          <h1>笔墨<span>迎福</span></h1>
           <p>一笔写福，一镜识福，一城见福。</p>
           <button className="mobile-primary" onClick={openScan}>开启寻福 <ArrowRight size={17}/></button>
         </div>
@@ -353,14 +362,14 @@ function App() {
       <div className="mobile-camera-card">
         <div className="mobile-camera-stage" ref={cameraStageRef}>
           <video ref={videoRef} className={`mobile-camera-video ${cameraReady ? 'visible' : ''}`} muted playsInline/>
-          {!cameraReady && <div className="mobile-camera-placeholder"><div className="mobile-camera-icon"><Camera size={27}/></div><span>把福字放进镜头</span><div className="mobile-camera-fu">福</div></div>}
+          {!cameraReady && <div className="mobile-camera-placeholder"><div className="mobile-camera-fu">福</div><div className="mobile-camera-guidance"><div className="mobile-camera-icon"><Camera size={25}/></div><span>把福字放进镜头</span></div></div>}
           <div className={`mobile-camera-frame ${isRecognizing ? 'recognizing' : ''}`} ref={cameraFrameRef}><i className="corner tl"/><i className="corner tr"/><i className="corner bl"/><i className="corner br"/><div className="mobile-scan-beam"/>{isRecognizing && <div className="mobile-frame-ai-overlay"><div className="mobile-frame-ai-ring"><span>福</span></div></div>}</div>
           <span className="mobile-camera-label">{cameraReady ? 'CAMERA LIVE' : 'CAMERA READY'}</span>
         </div>
         <div className="mobile-camera-status"><span className={isRecognizing ? 'working' : ''}>{isRecognizing ? 'Qwen 正在识别' : scanMessage}</span></div>
         {cameraError && <div className="mobile-error">{cameraError}</div>}
         <div className="mobile-camera-actions">
-          {!cameraReady ? <button className="mobile-primary full" onClick={startCamera} disabled={isRecognizing}><Camera size={18}/> 打开相机</button> : <button className="mobile-primary full" onClick={() => { if (videoRef.current) { try { const image = captureVideo(videoRef.current); void runRecognition(image); } catch (error) { notify(error instanceof Error ? error.message : '拍摄失败'); } } }} disabled={isRecognizing}><ScanLine size={18}/> {isRecognizing ? '正在识别' : '识别福字'}</button>}
+          {!cameraReady ? <button className="mobile-primary full" onClick={startCamera} disabled={isRecognizing || cameraStarting}><Camera size={18}/> {cameraStarting ? '正在打开相机' : cameraError ? '重试打开相机' : '打开相机'}</button> : <button className="mobile-primary full" onClick={() => { if (videoRef.current) { try { const image = captureVideo(videoRef.current); void runRecognition(image); } catch (error) { notify(error instanceof Error ? error.message : '拍摄失败'); } } }} disabled={isRecognizing}><ScanLine size={18}/> {isRecognizing ? '正在识别' : '一键识福'}</button>}
           <div className="mobile-secondary-actions"><button onClick={() => fileInputRef.current?.click()} disabled={isRecognizing}><Upload size={17}/> 上传照片</button>{cameraReady && <button onClick={stopCamera}>关闭相机</button>}</div>
           <input ref={fileInputRef} type="file" accept="image/*" capture="environment" hidden onChange={handleUpload}/>
         </div>
@@ -415,13 +424,13 @@ function App() {
 
     {view === 'profile' && <main className="mobile-content mobile-profile-page">
       <div className="mobile-page-heading"><div><span>ABOUT THE PROJECT</span><h1>我的</h1></div><div className="mobile-profile-avatar">福</div></div>
-      <section className="mobile-profile-brand"><div className="mobile-profile-seal">榕</div><div><h2>福见榕城</h2><p>智能工程学院冬至数字文化互动</p></div></section>
+      <section className="mobile-profile-brand"><div className="mobile-profile-seal">榕</div><div><h2>笔墨迎福</h2><p>智能工程学院冬至数字文化互动</p></div></section>
       <section className="mobile-profile-list">
         <button onClick={() => setShowHowModal(true)}><span><CircleHelp size={18}/> 活动玩法</span><ChevronRight size={17}/></button>
         <button onClick={() => setShowPrintModal(true)}><span><Stamp size={18}/> 实体福卡预览</span><ChevronRight size={17}/></button>
         <button onClick={() => notify(apiStatus?.configured ? `已配置 ${apiStatus.model}` : '请在 CloudBase 配置 QWEN_API_KEY')}><span><Settings2 size={18}/> 识别服务状态</span><span className={`mobile-profile-status ${apiStatus?.configured ? 'is-live' : 'is-offline'}`}>{apiStatus?.configured ? '已配置' : '待配置'}</span></button>
       </section>
-      <div className="mobile-profile-footer"><span>福见榕城 · V1.2</span><strong>愿你所写皆成愿，所遇皆是福。</strong></div>
+      <div className="mobile-profile-footer"><span>笔墨迎福 · V1.2</span><strong>愿你所写皆成愿，所遇皆是福。</strong></div>
     </main>}
 
     <nav className="mobile-bottom-nav" aria-label="主导航">{tabs.map(({ id, label, icon: Icon }) => <button key={id} className={activeTab === id ? 'active' : ''} onClick={() => goTab(id)} aria-current={activeTab === id ? 'page' : undefined}><span className="mobile-nav-icon"><Icon size={20} strokeWidth={activeTab === id ? 2.25 : 1.7}/>{id === 'collection' && unlocked.length > 0 && <i>{unlocked.length}</i>}</span><small>{label}</small></button>)}</nav>
