@@ -46,6 +46,8 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
   { id: 'profile', label: '我的', icon: UserRound }
 ];
 
+const collectionMarks = ['智', '能', '', '工', '程'] as const;
+
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={`brand ${compact ? 'brand-compact' : ''}`}>
     <div className="brand-mark"><span>福</span><i /></div>
@@ -417,7 +419,7 @@ function App() {
     {view === 'collection' && <main className="mobile-content mobile-collection-page">
       <div className="mobile-page-heading"><div><span>YOUR BLESSINGS</span><h1>我的五福</h1></div><div className="mobile-collection-total"><strong>{unlocked.length}<small>/5</small></strong><span>已收集</span></div></div>
       <div className="mobile-collection-progress"><div style={{ width: `${unlocked.length * 20}%` }}/></div>
-      <div className="mobile-seal-grid">{themes.map((theme, index) => <div key={theme.id} className={`mobile-seal-slot ${unlocked.includes(theme.id) ? 'collected' : ''}`}><span className="mobile-seal-number">0{index + 1}</span><div className="mobile-seal-face">{unlocked.includes(theme.id) ? '福' : ''}</div></div>)}</div>
+      <div className="mobile-seal-grid">{themes.map((theme, index) => <div key={theme.id} className={`mobile-seal-slot ${unlocked.includes(theme.id) ? 'collected' : ''}`}><span className="mobile-seal-number">0{index + 1}</span><div className={`mobile-seal-face ${index === 2 ? 'emblem-face' : ''}`}>{index === 2 ? <img className="mobile-seal-emblem" src={`${import.meta.env.BASE_URL}academy-emblem.jpg`} alt="智能工程学院院徽"/> : collectionMarks[index]}</div></div>)}</div>
       <div className="mobile-collection-message"><Sparkles size={19}/><div><strong>{unlocked.length === 5 ? '榕城五福，集齐了。' : '每一枚福印，都是一份祝福。'}</strong><span>{unlocked.length === 5 ? '你的专属冬至纪念卡已可生成。' : `再识别 ${5 - unlocked.length} 次福字，继续收集。`}</span></div></div>
       <button className="mobile-primary full" onClick={() => setShowCardModal(true)} disabled={unlocked.length === 0}><Download size={17}/> 生成纪念卡</button>
     </main>}
