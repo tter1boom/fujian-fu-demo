@@ -49,7 +49,7 @@ const tabs: { id: Tab; label: string; icon: typeof Home }[] = [
 function Brand({ compact = false }: { compact?: boolean }) {
   return <div className={`brand ${compact ? 'brand-compact' : ''}`}>
     <div className="brand-mark"><span>福</span><i /></div>
-    <div className="brand-copy"><strong>笔墨迎福</strong><small>INTELLIGENT ENGINEERING</small></div>
+    <div className="brand-copy"><strong>智能工程学院冬至特别企划</strong><small>INTELLIGENT ENGINEERING</small></div>
   </div>;
 }
 
